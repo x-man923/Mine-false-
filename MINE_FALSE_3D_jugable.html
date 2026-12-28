@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>MINE-FALSE</title>
+<style>
+html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#83b9e8;font-family:system-ui;color:white}
+#game{display:block;width:100%;height:100%;touch-action:none}
+#hud{position:fixed;inset:12px 12px auto;display:flex;justify-content:space-between;pointer-events:none;text-shadow:0 2px 4px #000}
+#help{position:fixed;left:12px;right:12px;bottom:12px;text-align:center;background:#0008;padding:10px;border-radius:12px;font-size:13px}
+button{pointer-events:auto;border:0;border-radius:12px;padding:10px 14px;background:#172b42;color:white;font-weight:700}
+#cross{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);font-size:24px;text-shadow:0 1px 3px black}
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="hud"><b>MINE-FALSE · Bosque creativo</b><button id="reset">Reiniciar</button></div>
+<div id="cross">+</div>
+<div id="help">Arrastra para mirar · Mantén pulsado para romper · Toca para colocar bloques · Usa los controles de abajo para moverte</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(()=> {
+const canvas=document.querySelector('#game');
+if(!window.THREE){document.querySelector('#help').textContent='No se pudo cargar el motor 3D. Comprueba tu conexión y vuelve a abrir esta página.';return;}
+const scene=new THREE.Scene(); scene.background=new THREE.Color(0x8fc7f0); scene.fog=new THREE.Fog(0x8fc7f0,18,55);
+const camera=new THREE.PerspectiveCamera(75,innerWidth/innerHeight,.1,100); camera.position.set(0,2,7);
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true}); renderer.setSize(innerWidth,innerHeight); renderer.setPixelRatio(Math.min(devicePixelRatio,2)); renderer.shadowMap.enabled=true;
+scene.add(new THREE.HemisphereLight(0xffffff,0x567044,2));
+const sun=new THREE.DirectionalLight(0xffffff,2); sun.position.set(8,15,8); sun.castShadow=true; scene.add(sun);
+const mats={grass:new THREE.MeshStandardMaterial({color:0x55a447}),dirt:new THREE.MeshStandardMaterial({color:0x80512e}),wood:new THREE.MeshStandardMaterial({color:0x79502b}),leaf:new THREE.MeshStandardMaterial({color:0x287b36}),diamond:new THREE.MeshStandardMaterial({color:0x20d9e8,metalness:.45,roughness:.2})};
+const geo=new THREE.BoxGeometry(1,1,1), blocks=[];
+function add(x,y,z,type='grass'){const m=new THREE.Mesh(geo,mats[type]);m.position.set(x,y,z);m.castShadow=true;m.receiveShadow=true;scene.add(m);blocks.push(m);return m;}
+for(let x=-12;x<=12;x++)for(let z=-12;z<=12;z++)add(x,-.5,z,'grass');
+for(let i=0;i<18;i++){let x=Math.round(Math.sin(i*12.3)*10),z=Math.round(Math.cos(i*8.1)*10);if(Math.abs(x)<3&&Math.abs(z)<3)continue;for(let y=0;y<3;y++)add(x,y,z,'wood');for(let dx=-1;dx<=1;dx++)for(let dz=-1;dz<=1;dz++)for(let dy=2;dy<=4;dy++)if(Math.abs(dx)+Math.abs(dz)+(dy===4?1:0)<4)add(x+dx,dy,z+dz,'leaf');}
+let yaw=0,pitch=0;const keys={};let joy={x:0,y:0};let selected='diamond';
+function look(){camera.rotation.order='YXZ';camera.rotation.y=yaw;camera.rotation.x=pitch;}
+function move(){const f=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));const r=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));camera.position.addScaledVector(f,joy.y*.12);camera.position.addScaledVector(r,joy.x*.12);camera.position.y=Math.max(1.2,camera.position.y);}
+let down=null;
+canvas.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:Date.now()};canvas.setPointerCapture(e.pointerId);});
+canvas.addEventListener('pointermove',e=>{if(!down)return;let dx=e.clientX-down.x,dy=e.clientY-down.y;yaw-=dx*.004;pitch=Math.max(-1.35,Math.min(1.35,pitch-dy*.004));down.x=e.clientX;down.y=e.clientY;look();});
+canvas.addEventListener('pointerup',e=>{if(!down)return;const moved=Math.abs(e.clientX-down.x)+Math.abs(e.clientY-down.y);if(moved<18){const ray=new THREE.Raycaster();ray.setFromCamera(new THREE.Vector2(0,0),camera);const hit=ray.intersectObjects(blocks)[0];if(hit){if(Date.now()-down.t>350){scene.remove(hit.object);blocks.splice(blocks.indexOf(hit.object),1);}else{const p=hit.object.position.clone().add(hit.face.normal);add(Math.round(p.x),Math.round(p.y),Math.round(p.z),selected);}}}down=null;});
+const pad=document.createElement('div');pad.style='position:fixed;bottom:70px;left:16px;width:116px;height:116px;border-radius:60px;background:#132b48aa;border:2px solid #ffffff99;touch-action:none';
+pad.innerHTML='<div style="position:absolute;left:39px;top:39px;width:38px;height:38px;border-radius:50%;background:#fff9"></div>';document.body.append(pad);
+pad.addEventListener('pointerdown',e=>{pad.setPointerCapture(e.pointerId);});
+pad.addEventListener('pointermove',e=>{if(e.buttons){let r=pad.getBoundingClientRect();joy.x=Math.max(-1,Math.min(1,(e.clientX-r.left-58)/38));joy.y=Math.max(-1,Math.min(1,-(e.clientY-r.top-58)/38));}});
+pad.addEventListener('pointerup',()=>joy={x:0,y:0});pad.addEventListener('pointercancel',()=>joy={x:0,y:0});
+const inv=document.createElement('button');inv.textContent='💎 Diamante';inv.style='position:fixed;right:14px;bottom:76px';inv.onclick=()=>{selected=selected==='diamond'?'dirt':'diamond';inv.textContent=selected==='diamond'?'💎 Diamante':'🟫 Tierra'};document.body.append(inv);
+document.querySelector('#reset').onclick=()=>{camera.position.set(0,2,7);yaw=0;pitch=0;look()};
+function animate(){requestAnimationFrame(animate);move();renderer.render(scene,camera);}look();animate();
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight);});
+})();
+</script>
+</body></html>
